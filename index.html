@@ -1,0 +1,1376 @@
+
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeRide YGN — Live GPS Trip Guardian & YBS Route Alert</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Padauk', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Inter & Padauk Burmese Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Padauk:wght@400;700&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <!-- Leaflet Interactive Map CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { font-family: 'Inter', 'Padauk', sans-serif; }
+    #interactive-leaflet-map { z-index: 1; }
+    .leaflet-container { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen pb-24 transition-colors">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[1000] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="sticky top-0 z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <i class="fa-solid fa-bus text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-black text-base sm:text-lg tracking-tight">SafeRide <span class="text-emerald-500">YGN</span></h1>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">LIVE GPS</span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400" data-i18n="app_subtitle">Passenger Passive Safety & Community Alert</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="lang-toggle" onclick="toggleLanguage()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 transition active:scale-95 cursor-pointer">
+          <i class="fa-solid fa-language text-emerald-500 text-sm"></i>
+          <span id="lang-label">မြန်မာ</span>
+        </button>
+
+        <button id="theme-toggle" onclick="toggleTheme()" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-amber-400 transition active:scale-95 cursor-pointer" aria-label="Toggle Theme">
+          <i id="theme-icon" class="fa-solid fa-sun text-sm"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-4xl mx-auto px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
+      <button onclick="switchTab('guardian')" data-tab="guardian" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 flex items-center gap-1.5 shrink-0 transition cursor-pointer">
+        <i class="fa-solid fa-shield-halved"></i>
+        <span data-i18n="tab_guardian">Trip Guardian</span>
+      </button>
+      <button onclick="switchTab('quake')" data-tab="quake" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center gap-1.5 shrink-0 transition cursor-pointer">
+        <i class="fa-solid fa-house-crack text-rose-500"></i>
+        <span data-i18n="tab_quake">Quake & Hazard</span>
+      </button>
+      <button onclick="switchTab('hotlines')" data-tab="hotlines" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center gap-1.5 shrink-0 transition cursor-pointer">
+        <i class="fa-solid fa-phone-volume text-amber-500"></i>
+        <span data-i18n="tab_hotlines">Emergency Dialer</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- ACTIVE EARTHQUAKE EARLY WARNING BANNER (Hidden until triggered) -->
+  <div id="earthquake-banner" class="hidden max-w-4xl mx-auto px-4 pt-4">
+    <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-rose-700 via-red-600 to-amber-600 text-white shadow-2xl border-2 border-rose-300 space-y-3">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 animate-bounce">
+            <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+          </div>
+          <div>
+            <span class="px-2 py-0.5 rounded bg-black/30 text-[10px] font-black uppercase tracking-widest" data-i18n="quake_badge">SEISMIC EARLY WARNING • M 5.4</span>
+            <h2 class="text-sm sm:text-base font-black mt-0.5" data-i18n="quake_headline">STRONG SHAKING EXPECTED — STAY INSIDE YBS BUS</h2>
+          </div>
+        </div>
+        <button onclick="document.getElementById('earthquake-banner').classList.add('hidden')" class="px-2.5 py-1 rounded-lg bg-black/25 hover:bg-black/40 text-xs font-bold cursor-pointer">Dismiss</button>
+      </div>
+      <p class="text-xs sm:text-sm text-rose-50 font-medium" data-i18n="quake_instructions">Hold handrails tightly, crouch low below window level, and stay inside the bus away from power lines, billboards, and flyovers until shaking stops completely.</p>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="logDispatchedAlert('Earthquake Check-In: SAFE', 'Marked safe to family on Telegram'); showToast('Marked Safe to family!', 'success');" class="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer">
+          <i class="fa-solid fa-circle-check"></i>
+          <span data-i18n="quake_mark_safe">Mark Myself Safe to Family</span>
+        </button>
+        <button onclick="contactTelegramViaPhone()" class="px-4 py-2 rounded-xl bg-slate-950/70 hover:bg-slate-950 text-white font-extrabold text-xs flex items-center gap-1.5 cursor-pointer">
+          <i class="fa-brands fa-telegram text-sky-400"></i>
+          <span data-i18n="quake_need_help">Send Emergency GPS via Telegram</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <main class="max-w-4xl mx-auto px-4 pt-5 space-y-5">
+
+    <!-- SECTION 1: ACTIVE TRIP & PASSIVE ANOMALY GUARDIAN -->
+    <section id="tab-guardian" class="tab-panel space-y-4">
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold flex items-center gap-2">
+              <i class="fa-solid fa-shield-halved text-emerald-500"></i>
+              <span data-i18n="guardian_title">Live GPS Trip Guardian</span>
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="guardian_sub">Tracks your live GPS & auto-alerts family if your bus stalls 30+ mins or crashes</p>
+          </div>
+          <span id="trip-status-pill" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span data-i18n="status_standby">Standby</span>
+          </span>
+        </div>
+
+        <!-- Primary Action: Start Live GPS Tracking -->
+        <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-sky-500/10 border border-emerald-500/30 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <p class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+              <i class="fa-solid fa-satellite-dish text-emerald-500"></i>
+              <span data-i18n="gps_hero_title">Real-Time GPS Permission & Live Tracking</span>
+            </p>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300" data-i18n="gps_hero_sub">Tap Start Live Tracking to grant GPS permission and follow your movement in real time.</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="btn-real-gps" type="button" onclick="startInteractiveGpsTracking()" class="flex-1 sm:flex-initial px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer">
+              <i id="gps-btn-icon" class="fa-solid fa-location-crosshairs"></i>
+              <span id="gps-btn-text" data-i18n="btn_start_live_gps">Start Live GPS Tracking</span>
+            </button>
+            <button id="btn-stop-gps" type="button" onclick="stopInteractiveGpsTracking()" class="hidden px-3.5 py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <i class="fa-solid fa-stop"></i>
+              <span data-i18n="btn_stop_gps">Stop</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Clean Trip Details (3 Fields) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300" data-i18n="label_ybs_line">From YBS Bus Line</label>
+              <button type="button" onclick="openCustomItemModal('line')" class="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer">
+                <i class="fa-solid fa-plus-circle"></i>
+                <span data-i18n="btn_add_custom">Add</span>
+              </button>
+            </div>
+            <select id="trip-line" onchange="onRouteSelectionChange()" class="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-sm font-bold"></select>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300" data-i18n="label_dest_stop">To Stop / Transfer Line</label>
+              <button type="button" onclick="openCustomItemModal('dest')" class="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer">
+                <i class="fa-solid fa-plus-circle"></i>
+                <span data-i18n="btn_add_custom">Add</span>
+              </button>
+            </div>
+            <select id="trip-dest" onchange="onRouteSelectionChange()" class="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-sm font-bold"></select>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300" data-i18n="label_bus_plate">Bus Plate (Optional)</label>
+            </div>
+            <input id="trip-plate" type="text" value="4P-8291" oninput="saveTripConfig()" placeholder="e.g. 4P-8291" class="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-sm font-mono uppercase font-bold" />
+          </div>
+        </div>
+
+        <!-- Visual Bus Line-to-Line Route Track Bar -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-200">
+              <i class="fa-solid fa-route text-emerald-500"></i>
+              <span id="route-track-summary">YBS 21 (Hledan) → Sule Pagoda (Transfer: YBS 37)</span>
+            </div>
+            <button type="button" onclick="drawSelectedBusRouteOnMap(true)" class="px-3 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-map-location-dot"></i>
+              <span>Show Full Route Track on Map</span>
+            </button>
+          </div>
+          <div id="route-stops-stepper" class="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] font-bold"></div>
+        </div>
+
+        <!-- INTERACTIVE LIVE GPS MAP + DEMONSTRATIVE LOADING OVERLAY -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+              <i class="fa-solid fa-location-dot text-emerald-500"></i>
+              <span id="telemetry-corridor">Mayangone 8 Mile, Yangon</span>
+              <span class="text-slate-400">•</span>
+              <span id="map-overlay-coords" class="font-mono text-emerald-600 dark:text-emerald-400">16.85420, 96.12880</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <a id="external-gmaps-link" href="https://www.google.com/maps?q=16.85420,96.12880" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-bold flex items-center gap-1">
+                <i class="fa-solid fa-arrow-up-right-from-square text-sky-500"></i>
+                <span>Google Maps</span>
+              </a>
+              <button type="button" onclick="toggleMapFullscreen()" class="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-slate-800 text-white hover:bg-slate-700 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer">
+                <i class="fa-solid fa-expand text-emerald-400"></i>
+                <span data-i18n="btn_expand_map">Expand Map</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="map-container-shell" class="relative h-80 sm:h-96 rounded-2xl overflow-hidden border border-slate-300 dark:border-slate-700 shadow-inner bg-slate-900">
+            <div id="interactive-leaflet-map" class="w-full h-full"></div>
+
+            <!-- Fullscreen HUD & Exit Button -->
+            <button id="map-fullscreen-close-btn" type="button" onclick="toggleMapFullscreen()" class="hidden fixed top-4 right-4 z-[950] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-2xl flex items-center gap-2 cursor-pointer">
+              <i class="fa-solid fa-compress"></i>
+              <span>Exit Fullscreen Map</span>
+            </button>
+            <div id="fullscreen-coord-hud" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[950] px-4 py-2 rounded-full bg-slate-950/90 text-emerald-400 font-mono text-xs font-bold border border-emerald-500/40 shadow-xl">
+              GPS: <span id="fs-coords-text">16.85420, 96.12880</span>
+            </div>
+
+            <!-- Demonstrative 3-Step GPS Loading Overlay -->
+            <div id="gps-loading-overlay" class="hidden absolute inset-0 z-[500] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-5">
+              <div class="max-w-sm w-full bg-slate-900 border border-emerald-500/40 rounded-2xl p-5 space-y-3.5 shadow-2xl">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-satellite-dish text-lg animate-spin"></i>
+                  </div>
+                  <div>
+                    <h4 id="gps-loading-title" class="text-sm font-black text-white">Requesting Browser GPS Permission...</h4>
+                    <p id="gps-loading-step" class="text-[11px] text-slate-300">Step 1/3: Tap "Allow" when prompted</p>
+                  </div>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                  <div id="gps-loading-bar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 30%;"></div>
+                </div>
+                <div class="space-y-1.5 text-xs">
+                  <div id="gps-step-1" class="flex items-center gap-2 text-white font-extrabold"><i class="fa-solid fa-spinner fa-spin text-emerald-400 w-4"></i><span>1. Browser Location Permission</span></div>
+                  <div id="gps-step-2" class="flex items-center gap-2 text-slate-500"><i class="fa-regular fa-circle w-4"></i><span>2. Satellite & Wi-Fi Lock</span></div>
+                  <div id="gps-step-3" class="flex items-center gap-2 text-slate-500"><i class="fa-regular fa-circle w-4"></i><span>3. Continuous Live Watch Stream</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Telemetry Metrics Row -->
+          <div class="grid grid-cols-3 gap-2.5 text-center">
+            <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <p class="text-[10px] font-bold uppercase text-slate-400" data-i18n="metric_gps">GPS Accuracy</p>
+              <p id="metric-accuracy" class="text-xs sm:text-sm font-black font-mono text-emerald-500 mt-0.5">±12 m</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <p class="text-[10px] font-bold uppercase text-slate-400" data-i18n="metric_stationary">Stationary Timer</p>
+              <p id="metric-stationary" class="text-xs sm:text-sm font-black font-mono text-amber-500 mt-0.5">00:00</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <p class="text-[10px] font-bold uppercase text-slate-400" data-i18n="metric_speed">Live Speed</p>
+              <p id="telemetry-speed" class="text-xs sm:text-sm font-black font-mono text-sky-500 mt-0.5">24 km/h</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Trusted Family Contact via Telegram Phone Number -->
+        <div class="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-extrabold text-sky-800 dark:text-sky-300 flex items-center gap-1.5">
+              <i class="fa-brands fa-telegram text-sky-500 text-sm"></i>
+              <span>Contact Family on Telegram via Phone Number</span>
+            </label>
+            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400">Direct t.me/+95 link + GPS</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="contact-name" type="text" value="Mom (Daw Khin)" placeholder="Family Name (e.g. Mom)" oninput="saveTripConfig()" class="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-bold" />
+            <input id="contact-phone" type="tel" value="+959421088912" placeholder="Telegram Phone (+959...)" oninput="saveTripConfig()" class="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-mono font-bold" />
+            <button type="button" onclick="contactTelegramViaPhone()" class="w-full py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer">
+              <i class="fa-brands fa-telegram text-sm"></i>
+              <span>Send Live GPS to Phone</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Primary Trip Action Buttons -->
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <button id="toggle-trip-btn" onclick="toggleSafeTrip()" class="flex-1 py-3.5 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition active:scale-[0.99] cursor-pointer">
+            <i id="toggle-trip-icon" class="fa-solid fa-play"></i>
+            <span id="toggle-trip-label" data-i18n="btn_start_trip">Start Safe Trip</span>
+          </button>
+          <button onclick="contactTelegramViaPhone()" class="py-3.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer">
+            <i class="fa-brands fa-telegram text-base"></i>
+            <span>Telegram via Phone #</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- QUICK BUS LINE COMMENTS & LIVE RIDER REPORTS -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold flex items-center gap-2">
+            <i class="fa-solid fa-comments text-emerald-500"></i>
+            <span>Leave Comments for YBS Bus Lines</span>
+          </h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Warn fellow riders about crowding, driving, delays, or safety on specific YBS lines</p>
+        </div>
+
+        <form onsubmit="submitBusLineComment(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <select id="comment-bus-line" class="sm:col-span-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-xs font-extrabold"></select>
+          <select id="comment-tag" class="sm:col-span-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-xs font-bold">
+            <option value="Safe & Smooth">Safe & Smooth</option>
+            <option value="Overcrowded">Overcrowded</option>
+            <option value="Reckless Driving">Reckless Driving</option>
+            <option value="Long Delay / Stalled">Long Delay / Stalled</option>
+            <option value="Pickpocket Alert">Pickpocket Alert</option>
+          </select>
+          <input id="comment-text" type="text" required placeholder="Write comment for this bus line (e.g. YBS 21 packed at Hledan)..." class="sm:col-span-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-xs font-semibold" />
+          <button type="submit" class="sm:col-span-2 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+            <i class="fa-solid fa-paper-plane"></i>
+            <span>Post</span>
+          </button>
+        </form>
+
+        <div id="bus-line-comments-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+      </div>
+
+      <!-- HACKATHON JUDGE DEMO SIMULATOR PANEL -->
+      <div class="bg-amber-500/10 dark:bg-amber-500/10 rounded-2xl p-4 sm:p-5 border-2 border-dashed border-amber-500/50 space-y-3">
+        <div>
+          <span class="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-amber-500 text-slate-950" data-i18n="sim_badge">PASSIVE ANOMALY & QUAKE DEMO</span>
+          <h3 class="font-extrabold text-sm sm:text-base mt-1" data-i18n="sim_title">Test Earthquake Alarm, 30-Min Stop & Accident Auto-Alert</h3>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button onclick="triggerEarthquakeAlarm()" class="p-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white border border-rose-400 shadow-sm text-left flex items-center gap-3 transition active:scale-[0.98] cursor-pointer">
+            <div class="w-10 h-10 rounded-xl bg-white/20 text-white flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-house-crack text-lg animate-pulse"></i>
+            </div>
+            <div>
+              <p class="text-xs sm:text-sm font-black">Trigger Earthquake Alarm</p>
+              <p class="text-[11px] text-rose-100">M 5.4 Sagaing Fault Alert + Siren</p>
+            </div>
+          </button>
+
+          <button onclick="triggerAnomalyModal('unusual_stop')" class="p-3.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-slate-800 border border-amber-500/40 shadow-sm text-left flex items-center gap-3 transition active:scale-[0.98] cursor-pointer">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+            </div>
+            <div>
+              <p class="text-xs sm:text-sm font-extrabold" data-i18n="sim_btn_stop">Simulate 30-Min Stop</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400" data-i18n="sim_btn_stop_sub">Bus stalled 30+ mins</p>
+            </div>
+          </button>
+
+          <button onclick="triggerAnomalyModal('impact')" class="p-3.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-slate-800 border border-rose-500/40 shadow-sm text-left flex items-center gap-3 transition active:scale-[0.98] cursor-pointer">
+            <div class="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-car-burst text-lg"></i>
+            </div>
+            <div>
+              <p class="text-xs sm:text-sm font-extrabold" data-i18n="sim_btn_crash">Simulate Accident</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400" data-i18n="sim_btn_crash_sub">High-G impact • 15s timer</p>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- DISPATCHED FAMILY ALERT HISTORY LOG -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm sm:text-base font-extrabold flex items-center gap-2">
+            <i class="fa-solid fa-paper-plane text-rose-500"></i>
+            <span data-i18n="alert_history_title">Dispatched Family Alert Log</span>
+          </h3>
+          <button onclick="clearAlertHistory()" class="text-xs font-semibold text-slate-400 hover:text-rose-500 underline cursor-pointer" data-i18n="clear_log">Clear Log</button>
+        </div>
+        <div id="alert-history-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: EARTHQUAKE & HAZARD PROTOCOL TAB -->
+    <section id="tab-quake" class="tab-panel hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div>
+          <span class="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-rose-500/15 text-rose-500" data-i18n="seismic_tag">YANGON / SAGAING FAULT MONITOR</span>
+          <h2 class="text-lg font-extrabold mt-1" data-i18n="seismic_title">Earthquake & Natural Hazard Early Warning</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="seismic_sub">Instant shaking alerts with YBS commuter survival protocol and 1-tap family check-in.</p>
+        </div>
+        <button onclick="triggerEarthquakeAlarm()" class="w-full py-3.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm shadow-lg flex items-center justify-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-bell animate-bounce"></i>
+          <span data-i18n="btn_sim_quake">Simulate Earthquake Alert (M 5.4 - Sagaing Fault)</span>
+        </button>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1">
+            <h3 class="text-sm font-extrabold text-emerald-500" data-i18n="quake_step1_title">1. Stay Inside the Bus</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-300" data-i18n="quake_step1_desc">Do not jump out while moving or panicking. The bus body shields you from falling debris and glass.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1">
+            <h3 class="text-sm font-extrabold text-amber-500" data-i18n="quake_step2_title">2. Hold Rails & Duck Low</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-300" data-i18n="quake_step2_desc">Grip vertical poles firmly and protect your head/neck below window level until the driver stops safely.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: EMERGENCY HOTLINES TAB -->
+    <section id="tab-hotlines" class="tab-panel hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold flex items-center gap-2">
+            <i class="fa-solid fa-phone-volume text-amber-500"></i>
+            <span>Myanmar Emergency Hotlines & Voice Readout</span>
+          </h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Read this live sentence aloud to the operator during a call:</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 font-mono text-xs font-bold text-amber-800 dark:text-amber-300">
+          <span id="voice-readout-text">"I am on YBS 21, bus plate 4P-8291, near GPS 16.8542, 96.1288."</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <a href="tel:199" class="p-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black flex items-center justify-between">
+            <div><p class="text-sm">Myanmar Police</p><p class="text-xs text-rose-100">24/7 Emergency Response</p></div>
+            <span class="text-xl font-mono">199</span>
+          </a>
+          <a href="tel:191" class="p-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black flex items-center justify-between">
+            <div><p class="text-sm">Fire & Rescue</p><p class="text-xs text-amber-100">Accident & Earthquake Rescue</p></div>
+            <span class="text-xl font-mono">191</span>
+          </a>
+          <a href="tel:192" class="p-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center justify-between">
+            <div><p class="text-sm">Ambulance / Medical</p><p class="text-xs text-emerald-100">Emergency Medical Care</p></div>
+            <span class="text-xl font-mono">192</span>
+          </a>
+          <a href="tel:+9512399881" class="p-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-black flex items-center justify-between border border-slate-700">
+            <div><p class="text-sm">YRTA Public Hotline</p><p class="text-xs text-slate-300">YBS Bus & Driver Report</p></div>
+            <span class="text-xs font-mono">01-2399881</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 15-SECOND ANOMALY COUNTDOWN MODAL -->
+  <div id="anomaly-modal" class="hidden fixed inset-0 z-[950] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl p-6 border-2 border-rose-500 shadow-2xl text-center space-y-4">
+      <div class="w-16 h-16 rounded-full bg-rose-500/20 text-rose-500 flex items-center justify-center mx-auto text-2xl font-black font-mono border-2 border-rose-500 animate-pulse">
+        <span id="anomaly-countdown-num">15</span>s
+      </div>
+      <h3 id="anomaly-modal-title" class="text-lg font-black text-slate-900 dark:text-white">Unusual 30-Minute Bus Stop Detected!</h3>
+      <p id="anomaly-modal-desc" class="text-xs text-slate-600 dark:text-slate-300">Your YBS bus has been stationary for 30+ minutes. Auto-alerting family unless you confirm you are safe.</p>
+      <div class="flex flex-col gap-2.5 pt-2">
+        <button onclick="dismissAnomalySafe()" class="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg cursor-pointer">
+          I'm Safe — Cancel Alert
+        </button>
+        <button onclick="contactTelegramViaPhone(); dismissAnomalySafe();" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs cursor-pointer">
+          Send Emergency GPS Now
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM LINE / STOP MODAL -->
+  <div id="custom-item-modal" class="hidden fixed inset-0 z-[950] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <form onsubmit="saveCustomItemFromModal(event)" class="max-w-sm w-full bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 shadow-2xl space-y-3.5">
+      <h3 id="custom-modal-title" class="text-base font-extrabold">Add Custom YBS Bus Line</h3>
+      <input id="custom-primary-input" type="text" required placeholder="e.g. YBS 94" class="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-sm font-bold" />
+      <input id="custom-secondary-input" type="text" placeholder="Optional route note" class="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-sm" />
+      <div class="flex gap-2 justify-end pt-1">
+        <button type="button" onclick="closeCustomItemModal()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold cursor-pointer">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-black cursor-pointer">Save & Select</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const i18n = {
+      en: {
+        app_subtitle: "Passenger Passive Safety & Community Alert",
+        tab_guardian: "Trip Guardian",
+        tab_quake: "Quake & Hazard",
+        tab_hotlines: "Emergency Dialer",
+        quake_badge: "SEISMIC EARLY WARNING • M 5.4",
+        quake_headline: "STRONG SHAKING EXPECTED — STAY INSIDE YBS BUS",
+        quake_instructions: "Hold handrails tightly, crouch low below window level, and stay inside the bus away from power lines, billboards, and flyovers until shaking stops completely.",
+        quake_mark_safe: "Mark Myself Safe to Family",
+        quake_need_help: "Send Emergency GPS via Telegram",
+        guardian_title: "Live GPS Trip Guardian",
+        guardian_sub: "Tracks your live GPS & auto-alerts family if your bus stalls 30+ mins or crashes",
+        status_standby: "Standby",
+        status_monitoring: "Live Tracking",
+        gps_hero_title: "Real-Time GPS Permission & Live Tracking",
+        gps_hero_sub: "Tap Start Live Tracking to grant GPS permission and follow your movement in real time.",
+        btn_start_live_gps: "Start Live GPS Tracking",
+        btn_stop_gps: "Stop",
+        label_ybs_line: "From YBS Bus Line",
+        label_bus_plate: "Bus Plate (Optional)",
+        label_dest_stop: "To Stop / Transfer Line",
+        btn_add_custom: "Add",
+        btn_expand_map: "Expand Map",
+        metric_gps: "GPS Accuracy",
+        metric_stationary: "Stationary Timer",
+        metric_speed: "Live Speed",
+        btn_start_trip: "Start Safe Trip",
+        btn_stop_trip: "End Safe Trip",
+        sim_badge: "PASSIVE ANOMALY & QUAKE DEMO",
+        sim_title: "Test Earthquake Alarm, 30-Min Stop & Accident Auto-Alert",
+        sim_btn_stop: "Simulate 30-Min Stop",
+        sim_btn_stop_sub: "Bus stalled 30+ mins",
+        sim_btn_crash: "Simulate Accident",
+        sim_btn_crash_sub: "High-G impact • 15s timer",
+        alert_history_title: "Dispatched Family Alert Log",
+        clear_log: "Clear Log",
+        seismic_tag: "YANGON / SAGAING FAULT MONITOR",
+        seismic_title: "Earthquake & Natural Hazard Early Warning",
+        seismic_sub: "Instant shaking alerts with YBS commuter survival protocol and 1-tap family check-in.",
+        btn_sim_quake: "Simulate Earthquake Alert (M 5.4 - Sagaing Fault)",
+        quake_step1_title: "1. Stay Inside the Bus",
+        quake_step1_desc: "Do not jump out while moving or panicking. The bus body shields you from falling debris and glass.",
+        quake_step2_title: "2. Hold Rails & Duck Low",
+        quake_step2_desc: "Grip vertical poles firmly and protect your head/neck below window level until the driver stops safely."
+      },
+      my: {
+        app_subtitle: "ခရီးသည် ဘေးကင်းလုံခြုံရေးနှင့် အရေးပေါ် အသိပေးစနစ်",
+        tab_guardian: "ခရီးစဉ် စောင့်ကြည့်မှု",
+        tab_quake: "ငလျင်နှင့် ဘေးအန္တရာယ်",
+        tab_hotlines: "အရေးပေါ် ဖုန်းခေါ်ဆိုမှု",
+        quake_badge: "ငလျင် ကြိုတင်သတိပေးချက် • M 5.4",
+        quake_headline: "ငလျင်ပြင်းထန်စွာ လှုပ်ခတ်နိုင်သည် — YBS ကားအတွင်း၌သာ နေပါ",
+        quake_instructions: "လက်ကိုင်တန်းများကို မြဲမြံစွာကိုင်ထားပါ၊ ပြတင်းပေါက်အောက်တွင် ဝပ်နေပါ၊ ငလျင်လုံးဝရပ်သွားမှသာ ကားပေါ်မှဆင်းပါ။",
+        quake_mark_safe: "မိသားစုထံ ဘေးကင်းကြောင်း အကြောင်းကြားမည်",
+        quake_need_help: "Telegram မှတဆင့် GPS ပို့မည်",
+        guardian_title: "Live GPS ခရီးစဉ် စောင့်ကြည့်စနစ်",
+        guardian_sub: "သင်၏ GPS တည်နေရာကို တိုက်ရိုက်စောင့်ကြည့်ပြီး မိနစ် ၃၀+ ရပ်တန့်ပါက မိသားစုထံ အလိုအလျောက် အကြောင်းကြားပေးသည်",
+        status_standby: "အသင့်အနေအထား",
+        status_monitoring: "တိုက်ရိုက်စောင့်ကြည့်နေသည်",
+        gps_hero_title: "အချိန်နှင့်တပြေးညီ GPS ခွင့်ပြုချက်နှင့် စောင့်ကြည့်မှု",
+        gps_hero_sub: "GPS ခွင့်ပြုချက်ပေးပြီး သင်၏ရွေ့လျားမှုကို တိုက်ရိုက်ကြည့်ရှုရန် ခလုတ်ကို နှိပ်ပါ။",
+        btn_start_live_gps: "Live GPS စတင်စောင့်ကြည့်မည်",
+        btn_stop_gps: "ရပ်မည်",
+        label_ybs_line: "စီးနင်းသည့် YBS ယာဉ်လိုင်း",
+        label_bus_plate: "ကားနံပါတ် (မသိလျှင် ထားခဲ့နိုင်သည်)",
+        label_dest_stop: "ဆင်းမည့်မှတ်တိုင် / ပြောင်းစီးမည့်လိုင်း",
+        btn_add_custom: "အသစ်ထည့်မည်",
+        btn_expand_map: "မြေပုံချဲ့ကြည့်မည်",
+        metric_gps: "GPS တိကျမှု",
+        metric_stationary: "ရပ်တန့်ချိန်",
+        metric_speed: "ယာဉ်အမြန်နှုန်း",
+        btn_start_trip: "ခရီးစဉ် စတင်မည်",
+        btn_stop_trip: "ခရီးစဉ် ပြီးဆုံးပြီ",
+        sim_badge: "အလိုအလျောက် သတိပေးစနစ် စမ်းသပ်မှု",
+        sim_title: "ငလျင်သတိပေးစနစ်၊ မိနစ် ၃၀ ရပ်တန့်မှုနှင့် ယာဉ်မတော်တဆမှု စမ်းသပ်ရန်",
+        sim_btn_stop: "မိနစ် ၃၀ ရပ်တန့်မှု စမ်းသပ်မည်",
+        sim_btn_stop_sub: "မိနစ် ၃၀+ ရပ်တန့်နေခြင်း",
+        sim_btn_crash: "ယာဉ်တိုက်မှု စမ်းသပ်မည်",
+        sim_btn_crash_sub: "၁၅ စက္ကန့် စောင့်ဆိုင်းမည်",
+        alert_history_title: "မိသားစုထံ ပေးပို့ထားသော မှတ်တမ်း",
+        clear_log: "မှတ်တမ်းဖျက်မည်",
+        seismic_tag: "ရန်ကုန် / စစ်ကိုင်းပြတ်ရွေ့ စောင့်ကြည့်စနစ်",
+        seismic_title: "ငလျင်နှင့် သဘာဝဘေးအန္တရာယ် ကြိုတင်သတိပေးချက်",
+        seismic_sub: "YBS စီးနင်းနေစဉ် ငလျင်လှုပ်ခတ်ပါက လိုက်နာရန်အချက်များနှင့် မိသားစုထံ အကြောင်းကြားစနစ်။",
+        btn_sim_quake: "ငလျင်သတိပေးချက် စမ်းသပ်မည် (M 5.4 - စစ်ကိုင်းပြတ်ရွေ့)",
+        quake_step1_title: "၁။ ကားအတွင်း၌သာ နေပါ",
+        quake_step1_desc: "ကားရွေ့နေစဉ် သို့မဟုတ် ထိတ်လန့်ပြီး ခုန်မဆင်းပါနှင့်။",
+        quake_step2_title: "၂။ လက်ကိုင်တန်းကိုင်ပြီး ဝပ်နေပါ",
+        quake_step2_desc: "ယာဉ်မောင်း ကားကို ဘေးကင်းစွာ ရပ်တန့်သည်အထိ လက်ကိုင်တန်းကို မြဲမြံစွာကိုင်ထားပါ။"
+      }
+    };
+
+    let leafletMap = null;
+    let leafletMarker = null;
+    let routePolyline = null;
+    let routeStopMarkers = [];
+    let isMapFullscreen = false;
+    let activeLat = 16.85420;
+    let activeLng = 96.12880;
+    let gpsWatchId = null;
+    let isUsingRealGPS = false;
+    let isTripActive = false;
+    let tripTimerInterval = null;
+    let stationarySeconds = 0;
+    let anomalyCountdownInterval = null;
+    let anomalySecondsLeft = 15;
+    let currentAnomalyType = 'unusual_stop';
+    let currentLang = 'en';
+    let modalItemType = 'line';
+
+    const DEFAULT_LINES = [
+      { value: 'YBS 21', label: 'YBS 21 (Hledan – Sule)' },
+      { value: 'YBS 37', label: 'YBS 37 (8 Mile – Downtown)' },
+      { value: 'YBS 40', label: 'YBS 40 (Insein – Sule)' },
+      { value: 'YBS 61', label: 'YBS 61 (Tamwe – Hledan)' },
+      { value: 'YBS 83', label: 'YBS 83 (Thamine – Botataung)' }
+    ];
+
+    const DEFAULT_DESTS = [
+      'Sule Pagoda (Transfer: YBS 37 / YBS 40)',
+      'Hledan Junction (Transfer: YBS 21 / YBS 61)',
+      'Mayangone 8 Mile (Transfer: YBS 37)',
+      'Myanmar Plaza (Transfer: YBS 61)',
+      'Tamwe Junction (Transfer: YBS 61 / YBS 83)',
+      'Thamine Junction (Transfer: YBS 83)',
+      'Insein Station (Transfer: YBS 40)'
+    ];
+
+    const YBS_ROUTE_TRACKS = {
+      'YBS 21': [
+        { name: 'Insein / Thamine', lat: 16.8685, lng: 96.1152 },
+        { name: '8 Mile Junction', lat: 16.8542, lng: 96.1288 },
+        { name: 'Hledan Junction', lat: 16.8266, lng: 96.1306 },
+        { name: 'Myaynigone', lat: 16.8058, lng: 96.1372 },
+        { name: 'Sule Pagoda', lat: 16.7745, lng: 96.1588 }
+      ],
+      'YBS 37': [
+        { name: 'Mingaladon / 8 Mile', lat: 16.8542, lng: 96.1288 },
+        { name: 'Kabar Aye / Myanmar Plaza', lat: 16.8286, lng: 96.1552 },
+        { name: 'Tamwe Junction', lat: 16.8095, lng: 96.1744 },
+        { name: 'Sule Downtown', lat: 16.7745, lng: 96.1588 }
+      ],
+      'YBS 40': [
+        { name: 'Insein Station', lat: 16.8981, lng: 96.0982 },
+        { name: 'Thamine Junction', lat: 16.8551, lng: 96.1189 },
+        { name: 'Hledan Center', lat: 16.8266, lng: 96.1306 },
+        { name: 'Sule Terminal', lat: 16.7745, lng: 96.1588 }
+      ],
+      'YBS 61': [
+        { name: 'Tamwe Junction', lat: 16.8095, lng: 96.1744 },
+        { name: 'Myanmar Plaza', lat: 16.8286, lng: 96.1552 },
+        { name: 'University Ave', lat: 16.8295, lng: 96.1421 },
+        { name: 'Hledan Junction', lat: 16.8266, lng: 96.1306 }
+      ],
+      'YBS 83': [
+        { name: 'Thamine Junction', lat: 16.8551, lng: 96.1189 },
+        { name: '8 Mile Pyay Rd', lat: 16.8542, lng: 96.1288 },
+        { name: 'Tamwe', lat: 16.8095, lng: 96.1744 },
+        { name: 'Botataung', lat: 16.7689, lng: 96.1715 }
+      ]
+    };
+
+    function populateAllDropdowns() {
+      const customLines = JSON.parse(localStorage.getItem('saferide_custom_lines') || '[]');
+      const customDests = JSON.parse(localStorage.getItem('saferide_custom_dests') || '[]');
+      const allLines = [...DEFAULT_LINES, ...customLines];
+      const allDests = [...DEFAULT_DESTS, ...customDests];
+
+      const tripLineSel = document.getElementById('trip-line');
+      const commentLineSel = document.getElementById('comment-bus-line');
+      const tripDestSel = document.getElementById('trip-dest');
+
+      if (tripLineSel) tripLineSel.innerHTML = allLines.map(l => `<option value="${l.value}">${l.label}</option>`).join('');
+      if (commentLineSel) commentLineSel.innerHTML = allLines.map(l => `<option value="${l.value}">${l.value}</option>`).join('');
+      if (tripDestSel) tripDestSel.innerHTML = allDests.map(d => `<option value="${d}">${d}</option>`).join('');
+      onRouteSelectionChange(false);
+    }
+
+    function onRouteSelectionChange(panToRoute = true) {
+      const line = document.getElementById('trip-line')?.value || 'YBS 21';
+      const dest = document.getElementById('trip-dest')?.value || 'Sule Pagoda';
+      const stops = YBS_ROUTE_TRACKS[line] || [
+        { name: `${line} Origin`, lat: activeLat, lng: activeLng },
+        { name: dest.split('(')[0].trim(), lat: activeLat - 0.022, lng: activeLng + 0.018 }
+      ];
+
+      const summaryEl = document.getElementById('route-track-summary');
+      if (summaryEl) summaryEl.textContent = `${line} (${stops[0].name}) → ${dest}`;
+
+      const stepperEl = document.getElementById('route-stops-stepper');
+      if (stepperEl) {
+        stepperEl.innerHTML = stops.map((st, idx) => `
+          <button type="button" onclick="focusStopOnMap(${st.lat}, ${st.lng}, '${line} • ${st.name}')" class="shrink-0 px-2.5 py-1 rounded-lg ${idx === 0 ? 'bg-emerald-500 text-slate-950' : idx === stops.length - 1 ? 'bg-indigo-500 text-white' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'} hover:opacity-90 transition cursor-pointer">
+            ${idx + 1}. ${st.name}
+          </button>
+          ${idx < stops.length - 1 ? '<i class="fa-solid fa-arrow-right text-slate-400 shrink-0 text-[10px]"></i>' : ''}
+        `).join('');
+      }
+
+      drawSelectedBusRouteOnMap(panToRoute);
+      saveTripConfig();
+    }
+
+    function focusStopOnMap(lat, lng, label) {
+      updateInAppMapAndCoords(lat, lng, label, true);
+    }
+
+    function drawSelectedBusRouteOnMap(fitBounds = false) {
+      if (!leafletMap || typeof L === 'undefined') return;
+      const line = document.getElementById('trip-line')?.value || 'YBS 21';
+      const dest = document.getElementById('trip-dest')?.value || 'Sule Pagoda';
+      const stops = YBS_ROUTE_TRACKS[line] || [
+        { name: `${line} Start`, lat: activeLat, lng: activeLng },
+        { name: dest.split('(')[0].trim(), lat: activeLat - 0.022, lng: activeLng + 0.018 }
+      ];
+
+      if (routePolyline) {
+        leafletMap.removeLayer(routePolyline);
+        routePolyline = null;
+      }
+      routeStopMarkers.forEach(m => leafletMap.removeLayer(m));
+      routeStopMarkers = [];
+
+      const latlngs = stops.map(s => [s.lat, s.lng]);
+      routePolyline = L.polyline(latlngs, {
+        color: '#10b981',
+        weight: 5,
+        opacity: 0.85,
+        dashArray: '8, 6'
+      }).addTo(leafletMap);
+
+      stops.forEach((s, i) => {
+        const circle = L.circleMarker([s.lat, s.lng], {
+          radius: i === 0 || i === stops.length - 1 ? 7 : 5,
+          color: i === stops.length - 1 ? '#6366f1' : '#10b981',
+          fillColor: '#ffffff',
+          fillOpacity: 1,
+          weight: 3
+        }).addTo(leafletMap).bindPopup(`<b>${line}</b><br>Stop ${i + 1}: ${s.name}`);
+        routeStopMarkers.push(circle);
+      });
+
+      if (fitBounds && routePolyline) {
+        leafletMap.fitBounds(routePolyline.getBounds(), { padding: [35, 35] });
+      }
+    }
+
+    function contactTelegramViaPhone() {
+      const rawPhone = (document.getElementById('contact-phone')?.value || '').trim();
+      const contactName = (document.getElementById('contact-name')?.value || 'Family').trim();
+      const line = document.getElementById('trip-line')?.value || 'YBS 21';
+      const plate = document.getElementById('trip-plate')?.value || 'Unknown Plate';
+      const dest = document.getElementById('trip-dest')?.value || 'Destination';
+      const gmaps = `https://www.google.com/maps?q=${activeLat.toFixed(5)},${activeLng.toFixed(5)}`;
+
+      const cleanDigits = rawPhone.replace(/[^\d+]/g, '');
+      const formattedPhone = cleanDigits.startsWith('+') ? cleanDigits : (cleanDigits ? `+${cleanDigits}` : '');
+
+      const msg = `🚨 SafeRide YGN Live Trip Update\nPassenger riding: ${line} (Plate: ${plate})\nRoute to: ${dest}\nLive GPS: ${activeLat.toFixed(5)}, ${activeLng.toFixed(5)}\nGoogle Maps: ${gmaps}`;
+
+      if (!formattedPhone) {
+        showToast('Enter a Telegram phone number (e.g. +959421088912) first.', 'error');
+        return;
+      }
+
+      logDispatchedAlert(
+        `Telegram Direct (${formattedPhone})`,
+        `Sent live GPS & ${line} route to ${contactName} (${formattedPhone})`
+      );
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msg).catch(() => {});
+      }
+      const tgDirectUrl = `https://t.me/${formattedPhone}?text=${encodeURIComponent(msg)}`;
+      window.open(tgDirectUrl, '_blank', 'noopener,noreferrer');
+      showToast(`Opening Telegram chat for ${formattedPhone} with live GPS!`, 'success');
+    }
+
+    function playEarthquakeSirenTone() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(980, ctx.currentTime + 0.35);
+        osc.frequency.linearRampToValueAtTime(660, ctx.currentTime + 0.7);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.75);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.75);
+      } catch (e) {}
+    }
+
+    function triggerEarthquakeAlarm() {
+      const banner = document.getElementById('earthquake-banner');
+      if (banner) {
+        banner.classList.remove('hidden');
+        banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      playEarthquakeSirenTone();
+      logDispatchedAlert(
+        'EARTHQUAKE ALARM (M 5.4)',
+        `Sagaing Fault shaking detected near ${activeLat.toFixed(4)}, ${activeLng.toFixed(4)} — YBS bus survival alert active.`
+      );
+      showToast('EARTHQUAKE EARLY WARNING TRIGGERED! Stay inside YBS bus & hold rails.', 'error');
+    }
+
+    function getBusLineComments() {
+      const saved = localStorage.getItem('saferide_line_comments');
+      if (saved) return JSON.parse(saved);
+      return [
+        { id: 1, line: 'YBS 21', tag: 'Overcrowded', text: 'Very crowded near Hledan Junction around 5:30 PM, watch your bags.', time: '12 mins ago' },
+        { id: 2, line: 'YBS 37', tag: 'Safe & Smooth', text: 'Driver following speed limit along Pyay Road toward 8 Mile.', time: '28 mins ago' },
+        { id: 3, line: 'YBS 61', tag: 'Long Delay / Stalled', text: 'Heavy traffic near Tamwe roundabout, expect 15 min delay.', time: '45 mins ago' }
+      ];
+    }
+
+    function renderBusLineComments() {
+      const listEl = document.getElementById('bus-line-comments-list');
+      if (!listEl) return;
+      const comments = getBusLineComments();
+      listEl.innerHTML = comments.map(c => {
+        const isWarn = c.tag.includes('Overcrowded') || c.tag.includes('Reckless') || c.tag.includes('Pickpocket') || c.tag.includes('Delay');
+        const badgeCls = isWarn
+          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-start justify-between gap-2">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-md bg-slate-900 dark:bg-slate-700 text-white font-mono font-extrabold text-[11px]">${c.line}</span>
+                <span class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${badgeCls}">${c.tag}</span>
+                <span class="text-[10px] text-slate-400">${c.time}</span>
+              </div>
+              <p class="text-xs font-medium text-slate-700 dark:text-slate-200">${c.text}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function submitBusLineComment(e) {
+      e.preventDefault();
+      const line = document.getElementById('comment-bus-line')?.value || 'YBS 21';
+      const tag = document.getElementById('comment-tag')?.value || 'Safe & Smooth';
+      const inputEl = document.getElementById('comment-text');
+      const text = (inputEl?.value || '').trim();
+      if (!text) return;
+
+      const comments = getBusLineComments();
+      comments.unshift({ id: Date.now(), line, tag, text, time: 'Just now' });
+      localStorage.setItem('saferide_line_comments', JSON.stringify(comments.slice(0, 25)));
+      if (inputEl) inputEl.value = '';
+      renderBusLineComments();
+      showToast(`Comment posted to ${line}!`, 'success');
+    }
+
+    function saveTripConfig() {
+      const cfg = {
+        line: document.getElementById('trip-line')?.value || 'YBS 21',
+        dest: document.getElementById('trip-dest')?.value || '',
+        plate: document.getElementById('trip-plate')?.value || '',
+        contactName: document.getElementById('contact-name')?.value || '',
+        contactPhone: document.getElementById('contact-phone')?.value || ''
+      };
+      localStorage.setItem('saferide_trip_cfg', JSON.stringify(cfg));
+    }
+
+    function loadSavedData() {
+      try {
+        const cfg = JSON.parse(localStorage.getItem('saferide_trip_cfg') || 'null');
+        if (cfg) {
+          if (cfg.line && document.getElementById('trip-line')) document.getElementById('trip-line').value = cfg.line;
+          if (cfg.dest && document.getElementById('trip-dest')) document.getElementById('trip-dest').value = cfg.dest;
+          if (cfg.plate && document.getElementById('trip-plate')) document.getElementById('trip-plate').value = cfg.plate;
+          if (cfg.contactName && document.getElementById('contact-name')) document.getElementById('contact-name').value = cfg.contactName;
+          if (cfg.contactPhone && document.getElementById('contact-phone')) document.getElementById('contact-phone').value = cfg.contactPhone;
+        }
+      } catch (e) {}
+      onRouteSelectionChange(false);
+    }
+
+    function logDispatchedAlert(title, detail) {
+      const logs = JSON.parse(localStorage.getItem('saferide_alert_logs') || '[]');
+      logs.unshift({
+        title,
+        detail,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      });
+      localStorage.setItem('saferide_alert_logs', JSON.stringify(logs.slice(0, 15)));
+      renderAlertHistory();
+    }
+
+    function renderAlertHistory() {
+      const container = document.getElementById('alert-history-list');
+      if (!container) return;
+      const logs = JSON.parse(localStorage.getItem('saferide_alert_logs') || '[]');
+      if (!logs.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 italic">No alerts dispatched yet. Start a trip or test a simulation above.</p>`;
+        return;
+      }
+      container.innerHTML = logs.map(l => `
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-start justify-between gap-2">
+          <div>
+            <p class="text-xs font-extrabold text-slate-800 dark:text-slate-100">${l.title}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${l.detail}</p>
+          </div>
+          <span class="text-[10px] font-mono text-slate-400 shrink-0">${l.time}</span>
+        </div>
+      `).join('');
+    }
+
+    function clearAlertHistory() {
+      localStorage.removeItem('saferide_alert_logs');
+      renderAlertHistory();
+      showToast('Alert history cleared.', 'info');
+    }
+
+    function initInteractiveMap() {
+      const mapEl = document.getElementById('interactive-leaflet-map');
+      if (!mapEl || typeof L === 'undefined') return;
+      if (leafletMap) {
+        leafletMap.invalidateSize();
+        return;
+      }
+
+      leafletMap = L.map('interactive-leaflet-map', {
+        zoomControl: true,
+        attributionControl: false
+      }).setView([activeLat, activeLng], 15);
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19
+      }).addTo(leafletMap);
+
+      leafletMarker = L.marker([activeLat, activeLng], { draggable: true }).addTo(leafletMap);
+
+      leafletMarker.on('dragend', () => {
+        const pos = leafletMarker.getLatLng();
+        updateInAppMapAndCoords(pos.lat, pos.lng, 'Pinned Street Location', false);
+      });
+
+      leafletMap.on('click', (e) => {
+        updateInAppMapAndCoords(e.latlng.lat, e.latlng.lng, 'Pinned Street Location', false);
+      });
+
+      updateInAppMapAndCoords(activeLat, activeLng, 'Mayangone 8 Mile, Yangon', false);
+      setTimeout(() => {
+        if (leafletMap) leafletMap.invalidateSize();
+      }, 250);
+    }
+
+    function updateVoiceReadoutCard() {
+      const line = document.getElementById('trip-line')?.value || 'YBS 21';
+      const plate = document.getElementById('trip-plate')?.value || 'Unknown';
+      const readoutEl = document.getElementById('voice-readout-text');
+      if (readoutEl) {
+        readoutEl.textContent = `"I am on ${line}, bus plate ${plate}, near GPS ${activeLat.toFixed(4)}, ${activeLng.toFixed(4)}."`;
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-400',
+        error: 'bg-rose-600 text-white border-rose-400',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-3 rounded-xl border shadow-xl text-xs font-extrabold flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-info'}"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      const isDark = document.documentElement.classList.contains('dark');
+      const icon = document.getElementById('theme-icon');
+      if (icon) icon.className = isDark ? 'fa-solid fa-sun text-sm' : 'fa-solid fa-moon text-sm';
+    }
+
+    function toggleLanguage() {
+      currentLang = currentLang === 'en' ? 'my' : 'en';
+      const label = document.getElementById('lang-label');
+      if (label) label.textContent = currentLang === 'en' ? 'မြန်မာ' : 'English';
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (i18n[currentLang] && i18n[currentLang][key]) {
+          el.textContent = i18n[currentLang][key];
+        }
+      });
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach((panel) => {
+        panel.classList.toggle('hidden', panel.id !== `tab-${tabName}`);
+      });
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-tab') === tabName;
+        btn.classList.toggle('bg-emerald-500', active);
+        btn.classList.toggle('text-slate-950', active);
+        btn.classList.toggle('font-extrabold', active);
+        if (!active) {
+          btn.classList.add('bg-slate-100', 'dark:bg-slate-800');
+        } else {
+          btn.classList.remove('bg-slate-100', 'dark:bg-slate-800');
+        }
+      });
+      if (tabName === 'guardian' && leafletMap) {
+        setTimeout(() => leafletMap.invalidateSize(), 150);
+      }
+    }
+
+    function toggleSafeTrip() {
+      isTripActive = !isTripActive;
+      const btn = document.getElementById('toggle-trip-btn');
+      const icon = document.getElementById('toggle-trip-icon');
+      const label = document.getElementById('toggle-trip-label');
+      const pill = document.getElementById('trip-status-pill');
+
+      if (isTripActive) {
+        stationarySeconds = 0;
+        if (btn) {
+          btn.classList.remove('bg-emerald-500', 'hover:bg-emerald-600', 'text-slate-950');
+          btn.classList.add('bg-rose-600', 'hover:bg-rose-500', 'text-white');
+        }
+        if (icon) icon.className = 'fa-solid fa-stop';
+        if (label) label.textContent = i18n[currentLang].btn_stop_trip;
+        if (pill) {
+          pill.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30';
+          pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${i18n[currentLang].status_monitoring}</span>`;
+        }
+        tripTimerInterval = setInterval(() => {
+          stationarySeconds += 1;
+          const mins = String(Math.floor(stationarySeconds / 60)).padStart(2, '0');
+          const secs = String(stationarySeconds % 60).padStart(2, '0');
+          const timerEl = document.getElementById('metric-stationary');
+          if (timerEl) timerEl.textContent = `${mins}:${secs}`;
+        }, 1000);
+        logDispatchedAlert('Safe Trip Started', `Monitoring ${document.getElementById('trip-line')?.value || 'YBS 21'} toward ${document.getElementById('trip-dest')?.value || 'Destination'}`);
+        showToast('Safe Trip Guardian active! Auto-alerting family if stalled 30+ mins.', 'success');
+      } else {
+        clearInterval(tripTimerInterval);
+        if (btn) {
+          btn.classList.add('bg-emerald-500', 'hover:bg-emerald-600', 'text-slate-950');
+          btn.classList.remove('bg-rose-600', 'hover:bg-rose-500', 'text-white');
+        }
+        if (icon) icon.className = 'fa-solid fa-play';
+        if (label) label.textContent = i18n[currentLang].btn_start_trip;
+        if (pill && !isUsingRealGPS) {
+          pill.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
+          pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>${i18n[currentLang].status_standby}</span>`;
+        }
+        logDispatchedAlert('Safe Trip Completed', 'Passenger arrived safely and ended monitoring.');
+        showToast('Safe Trip ended. Glad you arrived safely!', 'info');
+      }
+    }
+
+    function triggerAnomalyModal(type) {
+      currentAnomalyType = type;
+      anomalySecondsLeft = 15;
+      const modal = document.getElementById('anomaly-modal');
+      const titleEl = document.getElementById('anomaly-modal-title');
+      const descEl = document.getElementById('anomaly-modal-desc');
+      const timerEl = document.getElementById('anomaly-countdown-num');
+
+      if (titleEl) {
+        titleEl.textContent = type === 'impact'
+          ? 'Sudden High-G Impact Detected!'
+          : 'Unusual 30-Minute Bus Stop Detected!';
+      }
+      if (descEl) {
+        descEl.textContent = type === 'impact'
+          ? 'Possible bus accident detected. Auto-sending live GPS & bus plate to family in 15s unless you confirm you are safe.'
+          : 'Your YBS bus has been stationary for 30+ minutes outside a terminal. Auto-alerting family unless you tap I\'m Safe.';
+      }
+      if (timerEl) timerEl.textContent = String(anomalySecondsLeft);
+      if (modal) modal.classList.remove('hidden');
+
+      clearInterval(anomalyCountdownInterval);
+      anomalyCountdownInterval = setInterval(() => {
+        anomalySecondsLeft -= 1;
+        if (timerEl) timerEl.textContent = String(Math.max(0, anomalySecondsLeft));
+        if (anomalySecondsLeft <= 0) {
+          clearInterval(anomalyCountdownInterval);
+          if (modal) modal.classList.add('hidden');
+          const line = document.getElementById('trip-line')?.value || 'YBS 21';
+          const plate = document.getElementById('trip-plate')?.value || 'Unknown';
+          const phone = document.getElementById('contact-phone')?.value || 'Family';
+          logDispatchedAlert(
+            type === 'impact' ? 'AUTO-SOS: Accident Alert Sent' : 'AUTO-SOS: 30-Min Stop Alert Sent',
+            `Dispatched ${line} (${plate}) & GPS ${activeLat.toFixed(5)}, ${activeLng.toFixed(5)} to ${phone}`
+          );
+          showToast('No response in 15s — Emergency GPS dispatched to family!', 'error');
+        }
+      }, 1000);
+    }
+
+    function dismissAnomalySafe() {
+      clearInterval(anomalyCountdownInterval);
+      const modal = document.getElementById('anomaly-modal');
+      if (modal) modal.classList.add('hidden');
+      showToast('Check-in confirmed: You are safe. Auto-SOS cancelled.', 'success');
+    }
+
+    function openCustomItemModal(type) {
+      modalItemType = type;
+      const modal = document.getElementById('custom-item-modal');
+      const title = document.getElementById('custom-modal-title');
+      const primary = document.getElementById('custom-primary-input');
+      const secondary = document.getElementById('custom-secondary-input');
+      if (title) {
+        title.textContent = type === 'line' ? 'Add Custom YBS Bus Line' : 'Add Custom Destination / Transfer Stop';
+      }
+      if (primary) {
+        primary.value = '';
+        primary.placeholder = type === 'line' ? 'e.g. YBS 94' : 'e.g. UIT Campus (Transfer: YBS 40)';
+      }
+      if (secondary) {
+        secondary.value = '';
+        secondary.placeholder = type === 'line' ? 'Optional route note (e.g. Hlaing – Sule)' : 'Optional landmark note';
+      }
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeCustomItemModal() {
+      const modal = document.getElementById('custom-item-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function saveCustomItemFromModal(e) {
+      e.preventDefault();
+      const primary = (document.getElementById('custom-primary-input')?.value || '').trim();
+      const secondary = (document.getElementById('custom-secondary-input')?.value || '').trim();
+      if (!primary) return;
+
+      if (modalItemType === 'line') {
+        const customLines = JSON.parse(localStorage.getItem('saferide_custom_lines') || '[]');
+        const formattedVal = primary.toUpperCase().startsWith('YBS') ? primary.toUpperCase() : `YBS ${primary}`;
+        const label = secondary ? `${formattedVal} (${secondary})` : formattedVal;
+        customLines.push({ value: formattedVal, label });
+        localStorage.setItem('saferide_custom_lines', JSON.stringify(customLines));
+        populateAllDropdowns();
+        document.getElementById('trip-line').value = formattedVal;
+        onRouteSelectionChange(false);
+      } else {
+        const customDests = JSON.parse(localStorage.getItem('saferide_custom_dests') || '[]');
+        const label = secondary ? `${primary} (${secondary})` : primary;
+        customDests.push(label);
+        localStorage.setItem('saferide_custom_dests', JSON.stringify(customDests));
+        populateAllDropdowns();
+        document.getElementById('trip-dest').value = label;
+        onRouteSelectionChange(false);
+      }
+      closeCustomItemModal();
+      showToast(`Added "${primary}" to your custom list!`, 'success');
+    }
+
+    function updateInAppMapAndCoords(lat, lng, labelText = null, panMap = true) {
+      activeLat = Number(lat);
+      activeLng = Number(lng);
+      const coordStr = `${activeLat.toFixed(5)}, ${activeLng.toFixed(5)}`;
+
+      const overlayCoords = document.getElementById('map-overlay-coords');
+      const fsCoords = document.getElementById('fs-coords-text');
+      const corridorEl = document.getElementById('telemetry-corridor');
+      const gmapsLink = document.getElementById('external-gmaps-link');
+
+      if (overlayCoords) overlayCoords.textContent = coordStr;
+      if (fsCoords) fsCoords.textContent = coordStr;
+      if (labelText && corridorEl) corridorEl.textContent = labelText;
+      if (gmapsLink) gmapsLink.href = `https://www.google.com/maps?q=${activeLat.toFixed(5)},${activeLng.toFixed(5)}`;
+
+      if (leafletMarker) {
+        leafletMarker.setLatLng([activeLat, activeLng]);
+      }
+      if (leafletMap && panMap) {
+        leafletMap.setView([activeLat, activeLng], Math.max(leafletMap.getZoom(), 15));
+      }
+      updateVoiceReadoutCard();
+    }
+
+    function toggleMapFullscreen() {
+      const shell = document.getElementById('map-container-shell');
+      const closeBtn = document.getElementById('map-fullscreen-close-btn');
+      const hud = document.getElementById('fullscreen-coord-hud');
+      if (!shell) return;
+
+      isMapFullscreen = !isMapFullscreen;
+      if (isMapFullscreen) {
+        shell.classList.remove('relative', 'h-80', 'sm:h-96', 'rounded-2xl');
+        shell.classList.add('fixed', 'inset-0', 'z-[900]', 'h-screen', 'w-screen', 'rounded-none');
+        if (closeBtn) closeBtn.classList.remove('hidden');
+        if (hud) hud.classList.remove('hidden');
+      } else {
+        shell.classList.add('relative', 'h-80', 'sm:h-96', 'rounded-2xl');
+        shell.classList.remove('fixed', 'inset-0', 'z-[900]', 'h-screen', 'w-screen', 'rounded-none');
+        if (closeBtn) closeBtn.classList.add('hidden');
+        if (hud) hud.classList.add('hidden');
+      }
+      setTimeout(() => {
+        if (leafletMap) leafletMap.invalidateSize();
+      }, 200);
+    }
+
+    function updateGpsLoadingSteps(activeStep, title, subtitle, progressPct) {
+      const overlay = document.getElementById('gps-loading-overlay');
+      if (!overlay) return;
+      overlay.classList.remove('hidden');
+
+      document.getElementById('gps-loading-title').textContent = title;
+      document.getElementById('gps-loading-step').textContent = subtitle;
+      document.getElementById('gps-loading-bar').style.width = `${progressPct}%`;
+
+      [1, 2, 3].forEach((stepNum) => {
+        const el = document.getElementById(`gps-step-${stepNum}`);
+        if (!el) return;
+        const iconEl = el.querySelector('i');
+        if (stepNum < activeStep) {
+          el.className = 'flex items-center gap-2 text-emerald-400 font-bold';
+          if (iconEl) iconEl.className = 'fa-solid fa-circle-check w-4';
+        } else if (stepNum === activeStep) {
+          el.className = 'flex items-center gap-2 text-white font-extrabold';
+          if (iconEl) iconEl.className = 'fa-solid fa-spinner fa-spin text-emerald-400 w-4';
+        } else {
+          el.className = 'flex items-center gap-2 text-slate-500';
+          if (iconEl) iconEl.className = 'fa-regular fa-circle w-4';
+        }
+      });
+    }
+
+    function hideGpsLoadingOverlay() {
+      const overlay = document.getElementById('gps-loading-overlay');
+      if (overlay) overlay.classList.add('hidden');
+    }
+
+    function stopInteractiveGpsTracking() {
+      if (gpsWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+      }
+      isUsingRealGPS = false;
+      hideGpsLoadingOverlay();
+
+      const btn = document.getElementById('btn-real-gps');
+      const stopBtn = document.getElementById('btn-stop-gps');
+      const icon = document.getElementById('gps-btn-icon');
+      const text = document.getElementById('gps-btn-text');
+      const pill = document.getElementById('trip-status-pill');
+
+      if (btn) btn.disabled = false;
+      if (stopBtn) stopBtn.classList.add('hidden');
+      if (icon) icon.className = 'fa-solid fa-location-crosshairs';
+      if (text) text.textContent = i18n[currentLang].btn_start_live_gps;
+      if (pill && !isTripActive) {
+        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>${i18n[currentLang].status_standby}</span>`;
+      }
+      showToast(currentLang === 'my' ? 'GPS တိုက်ရိုက်စောင့်ကြည့်မှု ရပ်တန့်လိုက်ပါပြီ' : 'Live GPS tracking stopped.', 'info');
+    }
+
+    function startInteractiveGpsTracking() {
+      if (!navigator.geolocation) {
+        showToast('Geolocation is not supported by your browser.', 'error');
+        return;
+      }
+
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+      }
+
+      const btn = document.getElementById('btn-real-gps');
+      const stopBtn = document.getElementById('btn-stop-gps');
+      const icon = document.getElementById('gps-btn-icon');
+      const text = document.getElementById('gps-btn-text');
+
+      btn.disabled = true;
+      icon.className = 'fa-solid fa-spinner fa-spin';
+      text.textContent = currentLang === 'my' ? 'ခွင့်ပြုချက်တောင်းနေသည်...' : 'Requesting Permission...';
+
+      updateGpsLoadingSteps(
+        1,
+        currentLang === 'my' ? 'GPS ခွင့်ပြုချက် တောင်းခံနေသည်...' : 'Requesting Browser GPS Permission...',
+        currentLang === 'my' ? 'Browser ပေါ်တွင် Allow ကို နှိပ်ပေးပါ' : 'Step 1/3: Tap "Allow" when prompted by your browser',
+        30
+      );
+
+      setTimeout(() => {
+        const overlay = document.getElementById('gps-loading-overlay');
+        if (overlay && !overlay.classList.contains('hidden')) {
+          updateGpsLoadingSteps(
+            2,
+            currentLang === 'my' ? 'ဂြိုဟ်တုနှင့် Wi-Fi GPS ချိတ်ဆက်နေသည်...' : 'Acquiring Satellite & Wi-Fi Lock...',
+            currentLang === 'my' ? 'သင်၏ လက်ရှိကိုဩဒိနိတ် တွက်ချက်နေပါသည်' : 'Step 2/3: Locking high-accuracy latitude & longitude...',
+            68
+          );
+        }
+      }, 650);
+
+      gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const firstLock = !isUsingRealGPS;
+          isUsingRealGPS = true;
+
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const acc = Math.round(pos.coords.accuracy);
+          const speedKmh = pos.coords.speed !== null && !Number.isNaN(pos.coords.speed)
+            ? `${Math.round(pos.coords.speed * 3.6)} km/h`
+            : 'Live Active';
+
+          const accEl = document.getElementById('metric-accuracy');
+          const speedEl = document.getElementById('telemetry-speed');
+          if (accEl) accEl.textContent = `±${acc} m`;
+          if (speedEl) speedEl.textContent = speedKmh;
+
+          updateInAppMapAndCoords(lat, lng, `Live GPS Stream (±${acc}m)`, true);
+
+          if (firstLock) {
+            updateGpsLoadingSteps(
+              3,
+              currentLang === 'my' ? 'Live GPS ချိတ်ဆက်ပြီးပါပြီ!' : 'Live GPS Stream Connected!',
+              currentLang === 'my' ? `တိကျမှု ±${acc} မီတာ ဖြင့် စောင့်ကြည့်နေပါသည်` : `Step 3/3: Streaming real-time coordinates (±${acc}m)`,
+              100
+            );
+            setTimeout(() => {
+              hideGpsLoadingOverlay();
+              btn.disabled = false;
+              icon.className = 'fa-solid fa-satellite-dish animate-pulse';
+              text.textContent = currentLang === 'my' ? 'GPS တိုက်ရိုက်ချိတ်ဆက်ထားသည်' : 'Live GPS Active';
+              if (stopBtn) stopBtn.classList.remove('hidden');
+
+              const pill = document.getElementById('trip-status-pill');
+              if (pill) {
+                pill.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30';
+                pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${i18n[currentLang].status_monitoring}</span>`;
+              }
+            }, 650);
+          }
+        },
+        (err) => {
+          hideGpsLoadingOverlay();
+          btn.disabled = false;
+          icon.className = 'fa-solid fa-location-crosshairs';
+          text.textContent = i18n[currentLang].btn_start_live_gps;
+
+          if (err.code === 1) {
+            showToast(
+              currentLang === 'my'
+                ? 'Location Permission ပိတ်ထားပါသည် — Browser Settings တွင် Allow ဖွင့်ပေးပါ (သို့) မြေပုံပေါ်တွင် နှိပ်ရွေးပါ'
+                : 'Location permission denied or blocked in iframe. Allow location in browser or tap the map directly.',
+              'error'
+            );
+          } else {
+            showToast(
+              currentLang === 'my'
+                ? 'GPS အချက်ပြမှု မရသေးပါ — မြေပုံပေါ်တွင် နှိပ်၍ တည်နေရာ ရွေးချယ်နိုင်ပါသည်'
+                : 'GPS signal unavailable — tap anywhere on the map to pin your location.',
+              'info'
+            );
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: 15000
+        }
+      );
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initInteractiveMap();
+      populateAllDropdowns();
+      loadSavedData();
+      renderBusLineComments();
+      renderAlertHistory();
+      switchTab('guardian');
+    });
+  </script>
+</body>
+</html>
